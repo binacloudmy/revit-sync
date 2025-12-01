@@ -1,0 +1,160 @@
+{
+  "tasks": [
+    {
+      "id": "1",
+      "title": "Create Data Models for Clash Detection",
+      "description": "Implement ClashResult and ClashReport data models to store clash detection results and report data",
+      "status": "pending",
+      "priority": "high",
+      "dependencies": [],
+      "details": "Create two main data models:\n1. ClashResult.cs - represents a single clash between two elements\n   - Properties: ClashId, ElementId1, ElementId2, ClashPoint (XYZ), ClashType, Severity, Category1, Category2\n2. ClashReport.cs - represents complete clash report with metadata\n   - Properties: ReportId, Timestamp, ProjectInfo, FilesInvolved, TotalClashCount, Clashes list, ClashStatistics\n\nBoth models should support JSON serialization for API upload and file storage.",
+      "testStrategy": "Unit tests for model instantiation, property validation, and JSON serialization/deserialization",
+      "subtasks": []
+    },
+    {
+      "id": "2",
+      "title": "Create ClashDetectionCommand Entry Point",
+      "description": "Implement IExternalCommand for clash detection ribbon button and workflow initialization",
+      "status": "pending",
+      "priority": "high",
+      "dependencies": ["1"],
+      "details": "Create ClashDetectionCommand.cs that implements IExternalCommand:\n- Entry point for clash detection feature\n- Initialize clash detection workflow\n- Handle exceptions and user cancellation\n- Return Result.Succeeded or Result.Failed\n\nRegister in App.cs to add ribbon button in 'Web App Sync' tab alongside existing Sync button.\n\nButton details:\n- Text: 'Clash Detection'\n- Icon: 32x32 and 16x16 PNG (red/orange warning symbol)\n- Tooltip: 'Run clash detection and sync report to server'",
+      "testStrategy": "Manual testing: verify button appears in ribbon, clicking launches command, proper error handling",
+      "subtasks": []
+    },
+    {
+      "id": "3",
+      "title": "Implement File Selection Dialog UI",
+      "description": "Create WPF dialog for selecting external Revit files to clash against current model",
+      "status": "pending",
+      "priority": "high",
+      "dependencies": ["2"],
+      "details": "Create FileSelectionDialog.xaml and .xaml.cs:\n- Multi-select file browser for .rvt, .nwc, .ifc files\n- Display file details: path, size, last modified date\n- File validation: check existence and readability\n- Remember last used directory (persist in config)\n- Settings panel for clash tolerance configuration (default: 0mm)\n- OK/Cancel buttons\n- Consistent styling with existing ProjectSelectionDialog\n\nDialog should return list of selected file paths to calling command.",
+      "testStrategy": "Manual UI testing: file selection, multi-select, validation, directory persistence, styling consistency",
+      "subtasks": []
+    },
+    {
+      "id": "4",
+      "title": "Implement Core Clash Detection Service",
+      "description": "Create ClashDetectionService.cs with core clash detection logic using Revit API",
+      "status": "pending",
+      "priority": "critical",
+      "dependencies": ["1", "3"],
+      "details": "Implement ClashDetectionService.cs:\n- Load external files as RevitLinkInstance\n- Use ElementIntersectsElementFilter for clash detection\n- Compare current active document elements against linked file elements\n- Calculate geometric intersections using Solid.BooleanOperations\n- Generate ClashResult objects for each detected clash\n- Calculate clash statistics (count by type, by category, etc.)\n- Support configurable tolerance (from settings)\n- Dispose of loaded links properly to avoid memory issues\n\nKey methods:\n- RunClashDetection(Document currentDoc, List<string> externalFiles, double tolerance)\n- CalculateClashStatistics(List<ClashResult> clashes)\n- GenerateClashId(Element elem1, Element elem2)",
+      "testStrategy": "Integration tests with sample Revit files, verify clash detection accuracy, memory leak testing",
+      "subtasks": []
+    },
+    {
+      "id": "5",
+      "title": "Integrate Progress Dialog for Clash Detection",
+      "description": "Add progress tracking and cancellation support during clash detection operations",
+      "status": "pending",
+      "priority": "medium",
+      "dependencies": ["4"],
+      "details": "Extend existing ProgressDialog or create new ClashProgressDialog:\n- Show real-time progress for:\n  1. Loading selected files\n  2. Running clash detection (with percentage based on element count)\n  3. Generating report\n  4. Uploading to server\n- Support cancellation (CancellationToken pattern)\n- Detailed status messages at each step\n- Error display with actionable messages\n- Progress bar updates based on processed elements\n\nIntegrate with ClashDetectionService to report progress during detection loop.",
+      "testStrategy": "Manual testing: verify progress updates, cancellation works cleanly, no UI freeze during long operations",
+      "subtasks": []
+    },
+    {
+      "id": "6",
+      "title": "Implement Clash Report Generation Service",
+      "description": "Create ClashReportService.cs to generate JSON and HTML clash reports",
+      "status": "pending",
+      "priority": "medium",
+      "dependencies": ["4"],
+      "details": "Implement ClashReportService.cs:\n- Generate JSON clash report from ClashReport model\n- Include all metadata: project info, files involved, timestamp\n- Format clash data for API consumption\n- Save report to temp directory before upload\n- Optional: Generate HTML report for local viewing (Phase 4 feature)\n\nKey methods:\n- GenerateReport(ClashReport reportData, string outputPath)\n- FormatForAPI(ClashReport reportData)\n- SaveToFile(string json, string filePath)\n\nReport location: %TEMP%\\RevitWebAppSync\\ClashReports\\",
+      "testStrategy": "Unit tests for JSON generation, file I/O testing, verify report format matches API expectations",
+      "subtasks": []
+    },
+    {
+      "id": "7",
+      "title": "Extend API Service for Clash Report Upload",
+      "description": "Add clash detection API endpoint integration to existing ApiService.cs",
+      "status": "pending",
+      "priority": "medium",
+      "dependencies": ["6"],
+      "details": "Extend Services/ApiService.cs with clash report methods:\n- New endpoint: POST /api/clash-detection/report\n- Upload ClashReport JSON to server\n- Include authentication (reuse existing auth flow)\n- Track upload progress\n- Implement retry logic for failed uploads (3 retries with exponential backoff)\n- Return server response with report ID\n\nKey methods:\n- Task<string> UploadClashReport(ClashReport report, IProgress<int> progress)\n- Handle HTTP errors and network issues gracefully\n\nConfiguration: Add ClashDetection API endpoint to config.json",
+      "testStrategy": "Integration tests with test server, verify authentication, test retry logic, validate API contract",
+      "subtasks": []
+    },
+    {
+      "id": "8",
+      "title": "Implement End-to-End Workflow Integration",
+      "description": "Connect all components into complete clash detection workflow with error handling",
+      "status": "pending",
+      "priority": "high",
+      "dependencies": ["5", "7"],
+      "details": "Integrate all components in ClashDetectionCommand.Execute:\n1. Show FileSelectionDialog to get files\n2. Validate selections\n3. Show ProgressDialog\n4. Call ClashDetectionService.RunClashDetection\n5. Call ClashReportService.GenerateReport\n6. Call ApiService.UploadClashReport\n7. Show success message with clash count summary\n8. Handle errors at each step with user-friendly messages\n9. Cleanup temp files\n10. Dispose resources properly\n\nError scenarios to handle:\n- No files selected\n- Invalid/corrupted files\n- Clash detection failures\n- Network/upload errors\n- User cancellation\n\nSuccess message: 'Clash detection complete! Found {count} clashes. Report uploaded to server.'",
+      "testStrategy": "End-to-end manual testing with various scenarios: success path, error cases, cancellation, large files",
+      "subtasks": []
+    },
+    {
+      "id": "9",
+      "title": "Add Clash Detection Configuration Settings",
+      "description": "Add configuration options for clash detection tolerance and behavior",
+      "status": "pending",
+      "priority": "low",
+      "dependencies": ["7"],
+      "details": "Extend ConfigManager.cs or config.json with clash detection settings:\n\nConfiguration keys:\n- ClashDetection.DefaultTolerance (double, default: 0.0)\n- ClashDetection.EnableCancellation (bool, default: true)\n- ClashDetection.GenerateHTMLReport (bool, default: false)\n- ClashDetection.MaxFileSizeMB (int, default: 500)\n- ClashDetection.SupportedExtensions (array: [\".rvt\", \".nwc\"])\n- ClashDetection.AutoUploadToServer (bool, default: true)\n- ClashDetection.ApiEndpoint (string: \"/api/clash-detection/report\")\n\nProvide UI in FileSelectionDialog to adjust tolerance before running detection.",
+      "testStrategy": "Verify settings load correctly, UI updates reflect config changes, settings persist across sessions",
+      "subtasks": []
+    },
+    {
+      "id": "10",
+      "title": "Create Ribbon Icons for Clash Detection Button",
+      "description": "Design and add 32x32 and 16x16 PNG icons for clash detection ribbon button",
+      "status": "pending",
+      "priority": "low",
+      "dependencies": ["2"],
+      "details": "Create two icon files in Resources/ directory:\n- clash_icon_32x32.png (large icon)\n- clash_icon_16x16.png (small icon)\n\nIcon design:\n- Red/orange warning symbol or two overlapping elements\n- Clear and recognizable at both sizes\n- Consistent style with existing sync icons\n- Transparent background\n\nUpdate ClashDetectionCommand ribbon button registration to use these icons.\n\nAlternative: Use stock Revit icons if custom icons not available initially.",
+      "testStrategy": "Visual verification in Revit ribbon, check both icon sizes display correctly",
+      "subtasks": []
+    },
+    {
+      "id": "11",
+      "title": "Add Comprehensive Error Handling and Logging",
+      "description": "Implement robust error handling and logging throughout clash detection workflow",
+      "status": "pending",
+      "priority": "medium",
+      "dependencies": ["8"],
+      "details": "Add comprehensive error handling:\n- Try-catch blocks in all service methods\n- Log errors to file: %TEMP%\\RevitWebAppSync\\logs\\clash-detection.log\n- User-friendly error messages (not raw exceptions)\n- Specific error codes for different failure types\n- Stack trace logging for debugging\n\nError types to handle:\n- File loading errors (FileNotFoundException, access denied)\n- Revit API exceptions (element access, geometry failures)\n- Network errors (timeout, connection refused)\n- Invalid data errors (corrupt files, invalid geometry)\n- Out of memory errors (large models)\n\nLog format: [TIMESTAMP] [LEVEL] [Component] Message\nLog levels: DEBUG, INFO, WARNING, ERROR\n\nConfiguration: Add LogLevel to config.json (default: INFO)",
+      "testStrategy": "Test error scenarios, verify logging output, check error messages are user-friendly",
+      "subtasks": []
+    },
+    {
+      "id": "12",
+      "title": "Performance Optimization for Large Models",
+      "description": "Optimize clash detection performance for large Revit models (Phase 4 enhancement)",
+      "status": "deferred",
+      "priority": "low",
+      "dependencies": ["8", "11"],
+      "details": "Performance optimizations:\n- Element category filtering (only check relevant categories)\n- Spatial indexing to reduce comparison pairs\n- Chunked processing for very large element sets\n- Parallel processing where possible (use Tasks/async)\n- Memory management: dispose geometry objects promptly\n- Progress reporting doesn't slow down detection\n\nTarget performance:\n- Models with 10k-50k elements: 1-5 minutes\n- Models with 50k-100k elements: 5-15 minutes\n- File size warnings for models > 500MB\n\nOptimization techniques:\n- BoundingBoxIntersectsFilter before detailed geometry check\n- Cache element geometries to avoid repeated calculations\n- Only process visible elements (configurable)",
+      "testStrategy": "Performance testing with large sample models, profile with dotTrace or similar, measure before/after optimization",
+      "subtasks": []
+    },
+    {
+      "id": "13",
+      "title": "Documentation and User Guide",
+      "description": "Create documentation for clash detection feature usage and troubleshooting",
+      "status": "deferred",
+      "priority": "low",
+      "dependencies": ["8"],
+      "details": "Update README.md with clash detection section:\n- Feature overview and benefits\n- Step-by-step usage instructions\n- Configuration options explained\n- Troubleshooting common issues\n- API endpoint requirements for web application\n- Screenshots of dialogs and workflow\n\nCreate separate docs/clash-detection.md with:\n- Technical architecture\n- API contract specification\n- Performance considerations\n- Limitations and known issues\n- Future enhancements roadmap\n\nInline code documentation:\n- XML doc comments on public methods\n- Clear variable names and comments for complex logic",
+      "testStrategy": "Peer review documentation, verify instructions are clear, test with new user",
+      "subtasks": []
+    }
+  ],
+  "metadata": {
+    "createdAt": "2025-12-01T11:46:00.000Z",
+    "updatedAt": "2025-12-01T11:46:00.000Z",
+    "version": "1.0.0",
+    "currentTag": "master"
+  },
+  "tags": {
+    "master": {
+      "name": "master",
+      "description": "Main development branch for clash detection feature",
+      "createdAt": "2025-12-01T11:46:00.000Z"
+    }
+  }
+}

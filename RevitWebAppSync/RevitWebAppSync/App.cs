@@ -112,8 +112,14 @@ namespace RevitWebAppSync
             string assemblyPath = Assembly.GetExecutingAssembly().Location;
             string assemblyDirectory = Path.GetDirectoryName(assemblyPath);
 
-            // TODO: Create the main sync button
+            // Create the main sync button
             CreateSyncButton(ribbonPanel, assemblyDirectory);
+
+            // Add separator
+            ribbonPanel.AddSeparator();
+
+            // Create the clash detection button
+            CreateClashDetectionButton(ribbonPanel, assemblyDirectory);
 
             // TODO: Add additional buttons for configuration, status, etc.
             // CreateConfigButton(ribbonPanel, assemblyDirectory);
@@ -162,9 +168,57 @@ namespace RevitWebAppSync
 
             // Add the button to the ribbon
             PushButton pushButton = ribbonPanel.AddItem(buttonData) as PushButton;
-            
+
             // TODO: Set up context availability (when the button should be enabled)
             // pushButton.AvailabilityClassName = "RevitWebAppSync.ButtonAvailability";
+        }
+
+        /// <summary>
+        /// Creates the clash detection button for running clash detection between models
+        /// </summary>
+        /// <param name="ribbonPanel">The ribbon panel to add the button to</param>
+        /// <param name="assemblyDirectory">Directory containing the assembly and resources</param>
+        private void CreateClashDetectionButton(RibbonPanel ribbonPanel, string assemblyDirectory)
+        {
+            // Create push button data
+            PushButtonData buttonData = new PushButtonData(
+                "ClashDetection",
+                "Clash\nDetection",
+                Assembly.GetExecutingAssembly().Location,
+                "RevitWebAppSync.ClashDetectionCommand")
+            {
+                ToolTip = "Run clash detection between current model and external files",
+                LongDescription = "Select external Revit files and element categories to detect clashes. " +
+                                "Results are analyzed and uploaded to the web application for review and coordination."
+            };
+
+            // Set button icons
+            try
+            {
+                string iconPath32 = Path.Combine(assemblyDirectory, "Resources", "clash_icon_32x32.png");
+                string iconPath16 = Path.Combine(assemblyDirectory, "Resources", "clash_icon_16x16.png");
+
+                if (File.Exists(iconPath32))
+                {
+                    buttonData.LargeImage = new BitmapImage(new Uri(iconPath32));
+                }
+
+                if (File.Exists(iconPath16))
+                {
+                    buttonData.Image = new BitmapImage(new Uri(iconPath16));
+                }
+            }
+            catch (Exception ex)
+            {
+                // Icons are optional, continue without them
+                // Button will use default Revit icon
+            }
+
+            // Add the button to the ribbon
+            PushButton clashButton = ribbonPanel.AddItem(buttonData) as PushButton;
+
+            // Set up context availability (button enabled only when a document is open)
+            // clashButton.AvailabilityClassName = "RevitWebAppSync.ButtonAvailability";
         }
 
         #endregion

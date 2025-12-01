@@ -2,8 +2,13 @@
   "permissions": {
     "allow": [
       "mcp__filesystem__create_directory",
-      "mcp__filesystem__write_file"
+      "mcp__filesystem__write_file",
+      "mcp__taskmaster-ai__parse_prd"
     ],
     "deny": []
-  }
+  },
+  "enabledMcpjsonServers": [
+    "task-master-ai"
+  ],
+  "enableAllProjectMcpServers": true
 }
