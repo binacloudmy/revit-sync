@@ -33,8 +33,8 @@ namespace RevitWebAppSync.Services
         /// </summary>
         public ApiService()
         {
-            // TODO: Load these from configuration
-            _baseUrl = ConfigManager.GetSetting("WebApp_BaseUrl", "https://your-webapp.com/api");
+            // Hardcoded ngrok URL for clash detection
+            _baseUrl = "https://632012de7dc1.ngrok-free.app";
             _apiKey = ConfigManager.GetSetting("WebApp_ApiKey", "");
 
             // Configure HTTP client
@@ -272,6 +272,114 @@ namespace RevitWebAppSync.Services
             }
         }
 
+        /// <summary>
+        /// Uploads a clash detection report to the web application
+        /// </summary>
+        /// <param name="clashReport">Clash detection report to upload</param>
+        /// <returns>API result indicating success or failure</returns>
+        public async Task<ApiResult> UploadClashReportAsync(ClashReport clashReport)
+        {
+            try
+            {
+                // Validate the report before uploading
+                var validation = clashReport.Validate();
+                if (!validation.IsValid)
+                {
+                    return new ApiResult
+                    {
+                        Success = false,
+                        ErrorMessage = $"Report validation failed: {string.Join(", ", validation.Errors)}"
+                    };
+                }
+
+                // Prepare the upload request
+                var uploadRequest = new
+                {
+                    reportId = clashReport.ReportId,
+                    timestamp = clashReport.Timestamp,
+                    generatedByVersion = clashReport.GeneratedByVersion,
+                    projectInfo = new
+                    {
+                        id = clashReport.ProjectInfo?.Id,
+                        name = clashReport.ProjectInfo?.Name,
+                        number = clashReport.ProjectInfo?.Number,
+                        clientName = clashReport.ProjectInfo?.ClientName,
+                        address = clashReport.ProjectInfo?.Address
+                    },
+                    filesInvolved = clashReport.FilesInvolved,
+                    setA = new
+                    {
+                        selectedCategories = clashReport.SetA?.SelectedCategories,
+                        totalElementCount = clashReport.SetA?.TotalElementCount ?? 0,
+                        selectionType = clashReport.SetA?.SelectionType
+                    },
+                    setB = new
+                    {
+                        selectedCategories = clashReport.SetB?.SelectedCategories,
+                        totalElementCount = clashReport.SetB?.TotalElementCount ?? 0,
+                        selectionType = clashReport.SetB?.SelectionType
+                    },
+                    toleranceUsed = clashReport.ToleranceUsed,
+                    clashTypesChecked = clashReport.ClashTypesChecked,
+                    runByUser = clashReport.RunByUser ?? Environment.UserName,
+                    totalClashCount = clashReport.TotalClashCount,
+                    criticalClashCount = clashReport.CriticalClashCount,
+                    warningClashCount = clashReport.WarningClashCount,
+                    infoClashCount = clashReport.InfoClashCount,
+                    clashes = clashReport.Clashes?.Select(c => new
+                    {
+                        clashId = c.ClashId,
+                        elementId1 = c.ElementId1,
+                        elementId2 = c.ElementId2,
+                        category1 = c.Category1,
+                        category2 = c.Category2,
+                        clashType = c.ClashType,
+                        severity = c.Severity,
+                        clashPoint = new
+                        {
+                            x = c.ClashPoint.X,
+                            y = c.ClashPoint.Y,
+                            z = c.ClashPoint.Z
+                        },
+                        overlapVolume = c.OverlapVolume,
+                        distance = c.Distance,
+                        description = c.Description
+                    }).ToList(),
+                    clashStatistics = clashReport.ClashStatistics,
+                    executionTimeSeconds = clashReport.ExecutionTimeSeconds,
+                    totalComparisons = clashReport.TotalComparisons,
+                    uploadedAt = DateTime.UtcNow,
+                    uploadedBy = Environment.UserName,
+                    machineName = Environment.MachineName
+                };
+
+                // Send to API endpoint
+                var response = await PostAsync<ClashReportUploadResponse>("clash-reports", uploadRequest);
+
+                return new ApiResult
+                {
+                    Success = true,
+                    Message = $"Clash report uploaded successfully. Server ID: {response?.ServerId ?? "unknown"}"
+                };
+            }
+            catch (ApiException ex)
+            {
+                return new ApiResult
+                {
+                    Success = false,
+                    ErrorMessage = $"API error while uploading clash report: {ex.Message}"
+                };
+            }
+            catch (Exception ex)
+            {
+                return new ApiResult
+                {
+                    Success = false,
+                    ErrorMessage = $"Failed to upload clash report: {ex.Message}"
+                };
+            }
+        }
+
         #endregion
 
         #region Private HTTP Methods
@@ -448,6 +556,16 @@ namespace RevitWebAppSync.Services
             public string RevitVersion { get; set; }
             public string UserName { get; set; }
             public string MachineName { get; set; }
+        }
+
+        /// <summary>
+        /// Response from clash report upload API
+        /// </summary>
+        private class ClashReportUploadResponse
+        {
+            public string ServerId { get; set; }
+            public bool Success { get; set; }
+            public string Message { get; set; }
         }
 
         #endregion

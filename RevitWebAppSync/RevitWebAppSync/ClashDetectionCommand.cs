@@ -245,7 +245,13 @@ namespace RevitWebAppSync
                 {
                     ReportId = GenerateReportId(),
                     Timestamp = DateTime.UtcNow,
-                    ProjectName = currentDoc.ProjectInformation.Name ?? "Unnamed Project",
+                    ProjectInfo = new ProjectInfo
+                    {
+                        Name = currentDoc.ProjectInformation.Name ?? "Unnamed Project",
+                        Number = currentDoc.ProjectInformation.Number ?? "",
+                        Address = currentDoc.ProjectInformation.Address ?? "",
+                        ClientName = currentDoc.ProjectInformation.ClientName ?? ""
+                    },
                     FilesInvolved = new List<string> { currentDoc.PathName }.Concat(externalFiles).ToList(),
                     SetA = setA,
                     SetB = setB,
@@ -257,13 +263,47 @@ namespace RevitWebAppSync
                 // Calculate statistics
                 report.CalculateStatistics();
 
-                // TODO: Task 6 - Save report locally using ClashReportService
-                // var reportService = new ClashReportService();
-                // var reportPath = reportService.SaveReport(report);
+                // Add user information
+                report.RunByUser = Environment.UserName;
 
-                // TODO: Task 7 - Upload to server
-                // var apiService = new ApiService();
-                // await apiService.UploadClashReport(report);
+                // Task 6 - Save report locally using ClashReportService
+                string reportPath = null;
+                try
+                {
+                    var reportService = new ClashReportService();
+                    reportPath = reportService.SaveReport(report);
+                }
+                catch (Exception saveEx)
+                {
+                    // Log error but don't fail the entire operation
+                    TaskDialog.Show("Warning", $"Failed to save report locally: {saveEx.Message}\n\nReport will still be uploaded to server.");
+                }
+
+                // Task 7 - Upload to server
+                try
+                {
+                    using (var apiService = new ApiService())
+                    {
+                        var uploadTask = apiService.UploadClashReportAsync(report);
+                        uploadTask.Wait(); // Wait for upload to complete
+
+                        var uploadResult = uploadTask.Result;
+
+                        if (!uploadResult.Success)
+                        {
+                            TaskDialog.Show("Upload Warning",
+                                $"Clash report was saved locally but failed to upload to server:\n{uploadResult.ErrorMessage}\n\n" +
+                                $"Local report saved at:\n{reportPath ?? "Unknown location"}");
+                        }
+                    }
+                }
+                catch (Exception uploadEx)
+                {
+                    // Log error but don't fail the entire operation
+                    TaskDialog.Show("Upload Warning",
+                        $"Clash report was saved locally but failed to upload to server:\n{uploadEx.Message}\n\n" +
+                        $"Local report saved at:\n{reportPath ?? "Unknown location"}");
+                }
 
                 return report;
             }
@@ -298,7 +338,7 @@ namespace RevitWebAppSync
             // Build results message
             var resultsMessage = $"Clash Detection Complete!\n\n" +
                 $"Report ID: {report.ReportId}\n" +
-                $"Project: {report.ProjectName}\n\n" +
+                $"Project: {report.ProjectInfo?.Name ?? "Unknown"}\n\n" +
                 $"Configuration:\n" +
                 $"  Set A: {report.SetA.TotalElementCount:N0} elements from {report.SetA.SelectedCategories.Count} categories\n" +
                 $"  Set B: {report.SetB.TotalElementCount:N0} elements from {report.SetB.SelectedCategories.Count} categories\n" +
